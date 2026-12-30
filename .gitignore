@@ -1,5 +1,10 @@
 node_modules/
+__pycache__/
+*.pyc
 out/
 public/*.mp3
+public/*.wav
+public/grain.png
 public/props.json
 .env
+.env.*
