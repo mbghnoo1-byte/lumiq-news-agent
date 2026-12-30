@@ -1,4 +1,4 @@
-"""One-story editorial runner, preserving offline test mode and delivery semantics."""
+"""One-story editorial runner with deterministic media fallback."""
 import json
 import os
 import sys
@@ -30,11 +30,11 @@ def main():
     props=json.loads(props_path.read_text(encoding='utf8'))
     domain=story['domain'] if story else 'science'
     props['domain']=domain
-    props['plates']=prepare(domain,len(props.get('beats',[])))
+    props['plates']=prepare(domain,len(props.get('beats',[])),props.get('beats',[]))
     props_path.write_text(json.dumps(props,ensure_ascii=False,allow_nan=False),encoding='utf8')
     if story: Path('out/story.json').write_text(json.dumps({'id':story['id'],'title':story['title'],'link':story['link']},ensure_ascii=False),encoding='utf8')
 
 if __name__=='__main__':
     try: main()
     except Exception as exc:
-        print('v4.1 preparation failed:',type(exc).__name__,file=sys.stderr);sys.exit(1)
+        print('Media preparation failed:',type(exc).__name__,file=sys.stderr);sys.exit(1)

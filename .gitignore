@@ -7,6 +7,7 @@ public/*.wav
 public/grain.png
 public/props.json
 public/plates/
+.cache/
 .cairo-source/
 .env
 .env.*

@@ -40,6 +40,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Cache generated media
+        uses: actions/cache@v4
+        with:
+          path: .cache/media
+          key: lumiq-media-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            lumiq-media-${{ runner.os }}-
       - name: Install dependencies and Arabic font
         run: |
           sudo apt-get update
@@ -64,6 +71,12 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'gemini-4-hydrogen' }}
           GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS }}
+          IMAGE_API_KEY: ${{ secrets.IMAGE_API_KEY }}
+          IMAGE_API_PROVIDER: ${{ vars.IMAGE_API_PROVIDER || 'auto' }}
+          IMAGE_API_URL: ${{ vars.IMAGE_API_URL }}
+          IMAGE_FREE_API_URL: ${{ vars.IMAGE_FREE_API_URL }}
+          VIDEO_API_KEY: ${{ secrets.VIDEO_API_KEY }}
+          VIDEO_API_URL: ${{ vars.VIDEO_API_URL }}
           TEST_MODE: ${{ inputs.test_mode && 'true' || 'false' }}
           TTS_PROVIDER: ${{ inputs.tts_provider || 'auto' }}
           EDGE_VOICE: ${{ inputs.edge_voice || 'ar-SA-HamedNeural' }}
