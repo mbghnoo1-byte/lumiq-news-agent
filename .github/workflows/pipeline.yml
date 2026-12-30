@@ -1,0 +1,116 @@
+name: LUMIQ News Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_mode:
+        description: "Run in test mode (uses sample news, skips seen.json update)"
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    - cron: "0 */6 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+
+      - name: Install Python dependencies
+        run: pip install --no-cache-dir requests edge-tts
+
+      - name: Install Node dependencies
+        run: npm install
+
+      - name: Fetch news and prepare assets
+        id: prep
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'gemini-4-hydrogen' }}
+          CHANNEL_NAME: "LUMIQ"
+          EDGE_VOICE: "ar-SA-HamedNeural"
+          TEST_MODE: ${{ inputs.test_mode && 'true' || 'false' }}
+        run: python fetch_and_prepare.py
+
+      - name: Render Remotion video
+        if: steps.prep.outputs.has_news == 'true'
+        run: npm run render
+
+      - name: Send video to Telegram
+        if: steps.prep.outputs.has_news == 'true'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python - <<'EOF'
+          import os
+          import sys
+          import requests
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          if not token or not chat_id:
+              print("Error: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is missing.", file=sys.stderr)
+              sys.exit(1)
+
+          with open("out/caption.txt", "r", encoding="utf-8") as f:
+              caption = f.read().strip()
+
+          url = f"https://api.telegram.org/bot{token}/sendVideo"
+          with open("out/video.mp4", "rb") as video_file:
+              resp = requests.post(
+                  url,
+                  data={
+                      "chat_id": chat_id,
+                      "caption": caption,
+                      "supports_streaming": "true",
+                  },
+                  files={"video": ("video.mp4", video_file, "video/mp4")},
+                  timeout=120,
+              )
+
+          if not resp.ok:
+              print(f"Telegram API HTTP error {resp.status_code}", file=sys.stderr)
+              sys.exit(1)
+
+          data = resp.json()
+          if not data.get("ok"):
+              print(f"Telegram API returned ok=false: {data.get('description', 'Unknown error')}", file=sys.stderr)
+              sys.exit(1)
+
+          print("Video sent to Telegram successfully.")
+          EOF
+
+      - name: Commit and push seen.json
+        if: steps.prep.outputs.has_news == 'true' && inputs.test_mode != true
+        run: |
+          if ! git diff --quiet seen.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add seen.json
+            git commit -m "chore: update seen.json"
+            git push
+          else
+            echo "seen.json unchanged, skipping commit."
+          fi
