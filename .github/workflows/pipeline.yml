@@ -1,30 +1,24 @@
 name: LUMIQ News Pipeline
-
 on:
   workflow_dispatch:
     inputs:
       test_mode:
-        description: "Use sample news without updating seen.json"
         type: boolean
         default: false
       tts_provider:
-        description: "Voice engine"
         type: choice
         options: [auto, gemini, edge]
         default: auto
       edge_voice:
-        description: "Optional Arabic Edge voice"
         type: string
-        default: ""
+        default: ''
   schedule:
-    - cron: "0 */6 * * *"
-
+    - cron: '0 */6 * * *'
 permissions:
   contents: write
 concurrency:
   group: lumiq-news-pipeline
   cancel-in-progress: false
-
 jobs:
   run-pipeline:
     runs-on: ubuntu-latest
@@ -37,17 +31,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - name: Install system dependencies
+      - name: Install dependencies and Arabic font
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core
-      - name: Install Python dependencies
-        run: pip install --no-cache-dir requests edge-tts numpy
-      - name: Install Node dependencies
-        run: npm install
-      - name: Validate Python and TypeScript
+          sudo apt-get install -y ffmpeg fonts-cairo
+          pip install --no-cache-dir requests edge-tts numpy
+          npm install
+          mkdir -p public/fonts
+          FONT=$(fc-match -f '%{file}' Cairo | head -n 1)
+          test -s "$FONT"
+          cp "$FONT" public/fonts/Cairo-Regular.ttf
+      - name: Validate source
         run: |
           python -m py_compile fetch_and_prepare.py
           npx tsc --noEmit
@@ -57,7 +51,6 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL || 'gemini-4-hydrogen' }}
           GEMINI_FALLBACK_MODELS: ${{ vars.GEMINI_FALLBACK_MODELS }}
-          CHANNEL_NAME: LUMIQ
           TEST_MODE: ${{ inputs.test_mode && 'true' || 'false' }}
           TTS_PROVIDER: ${{ inputs.tts_provider || 'auto' }}
           EDGE_VOICE: ${{ inputs.edge_voice || 'ar-SA-HamedNeural' }}
@@ -65,10 +58,10 @@ jobs:
       - name: Render video
         if: steps.prep.outputs.has_news == 'true'
         run: npm run render
-      - name: Extract vertical thumbnail
+      - name: Extract Telegram thumbnail
         if: steps.prep.outputs.has_news == 'true'
         run: |
-          ffmpeg -hide_banner -loglevel error -y -ss 1.2 -i out/video.mp4 -frames:v 1 -vf 'scale=320:-1' -q:v 5 out/thumb.jpg
+          ffmpeg -hide_banner -loglevel error -y -ss 1.2 -i out/video.mp4 -frames:v 1 -vf scale=320:-1 -q:v 5 out/thumb.jpg
           test $(stat -c%s out/thumb.jpg) -lt 200000
       - name: Send video to Telegram
         if: steps.prep.outputs.has_news == 'true'
@@ -77,26 +70,25 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           python - <<'PY'
-          import json, os, subprocess, sys
+          import os, subprocess, sys
           from pathlib import Path
           import requests
-          token = os.environ.get('TELEGRAM_BOT_TOKEN', '').strip()
-          chat = os.environ.get('TELEGRAM_CHAT_ID', '').strip()
+          token = os.getenv('TELEGRAM_BOT_TOKEN', '')
+          chat = os.getenv('TELEGRAM_CHAT_ID', '')
           if not token or not chat:
               sys.exit('Telegram credentials missing')
           duration = int(float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', 'out/video.mp4'], text=True).strip()) + 0.999)
-          caption = Path('out/caption.txt').read_text(encoding='utf-8').strip()
           with open('out/video.mp4', 'rb') as video, open('out/thumb.jpg', 'rb') as thumb:
-              response = requests.post(f'https://<scrubbed-url-domain>/bot%7Btoken%7D/sendVideo', data={'chat_id': chat, 'caption': caption, 'width': 1080, 'height': 1920, 'duration': duration, 'supports_streaming': 'true'}, files={'video': ('video.mp4', video, 'video/mp4'), 'thumbnail': ('thumb.jpg', thumb, 'image/jpeg')}, timeout=120)
+              r = requests.post(f'https://<scrubbed-url-domain>/bot%7Btoken%7D/sendVideo', data={'chat_id':chat, 'caption':Path('out/caption.txt').read_text(encoding='utf8'), 'width':1080, 'height':1920, 'duration':duration, 'supports_streaming':'true'}, files={'video':('video.mp4',video,'video/mp4'), 'thumbnail':('thumb.jpg',thumb,'image/jpeg')}, timeout=120)
           try:
-              success = response.ok and response.json().get('ok') is True
+              ok = r.ok and r.json().get('ok') is True
           except ValueError:
-              success = False
-          if not success:
-              sys.exit(f'Telegram delivery failed: HTTP {response.status_code}')
-          print('Telegram video delivered successfully')
+              ok = False
+          if not ok:
+              sys.exit(f'Telegram delivery failed: HTTP {r.status_code}')
+          print('Telegram delivered')
           PY
-      - name: Commit seen.json
+      - name: Update seen.json
         if: steps.prep.outputs.has_news == 'true' && inputs.test_mode != true
         run: |
           if ! git diff --quiet -- seen.json; then
