@@ -185,14 +185,21 @@ def call_gemini(news: dict, api_key: str, model: str) -> dict:
     }
 
     resp = None
-    for attempt in range(1, 3):
+    for attempt in range(1, 5):
         try:
             resp = requests.post(url, headers=headers, json=payload, timeout=180)
+            if resp.status_code in (429, 500, 502, 503, 504) and attempt < 4:
+                wait_sec = 5 * (2 ** (attempt - 1))
+                print(f"Gemini API returned {resp.status_code} on attempt {attempt}, retrying in {wait_sec}s...")
+                time.sleep(wait_sec)
+                continue
             break
         except requests.exceptions.ReadTimeout:
-            if attempt == 2:
+            if attempt == 4:
                 raise
-            print(f"Gemini API read timeout on attempt {attempt}, retrying...")
+            wait_sec = 5 * (2 ** (attempt - 1))
+            print(f"Gemini API read timeout on attempt {attempt}, retrying in {wait_sec}s...")
+            time.sleep(wait_sec)
     if not resp.ok:
         raise RuntimeError(
             f"Gemini API request failed with status {resp.status_code}: {resp.text[:500]}"
