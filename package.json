@@ -1,6 +1,6 @@
 {
   "name": "lumiq-news-agent",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "scripts": {
     "render": "remotion render src/index.ts NewsVideo out/video.mp4 --props=public/props.json --concurrency=2",
