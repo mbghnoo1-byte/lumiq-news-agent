@@ -1,0 +1,4 @@
+import React from 'react';
+import {useCurrentFrame} from 'remotion';
+import type {Beat} from './NewsVideo';
+export const Subtitles:React.FC<{beat:Beat}> = ({beat})=>{const f=useCurrentFrame();const tokens=beat.displayText.split(/\s+/).filter(Boolean);const relative=Math.max(0,f-beat.startFrame);const duration=Math.max(1,beat.durationInFrames);const current=Math.min(tokens.length-1,Math.floor(relative/duration*tokens.length));const group=Math.floor(Math.max(0,current)/4)*4;return <div dir="rtl" style={{position:'absolute',bottom:280,left:72,right:72,textAlign:'center',fontSize:48,fontWeight:800,lineHeight:1.6,textShadow:'0 4px 18px #000,0 0 8px #000'}}>{tokens.slice(group,group+4).map((token,i)=><span key={group+i} style={{display:'inline-block',margin:'0 8px',color:group+i===current?'#00E5D1':'#FFFFFF',transform:group+i===current?'scale(1.08)':'none'}}>{token}</span>)}</div>};
