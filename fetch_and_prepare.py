@@ -113,23 +113,42 @@ def get_test_news() -> dict:
 
 
 def extract_gemini_text(data: dict) -> str:
-    # v1beta/interactions response format
-    outputs = data.get("outputs")
-    if isinstance(outputs, list):
-        texts = []
-        for out in outputs:
+    def _collect_from_outputs(outputs_list: list) -> list[str]:
+        found = []
+        for out in outputs_list:
             if isinstance(out, dict):
                 if isinstance(out.get("text"), str):
-                    texts.append(out["text"])
+                    found.append(out["text"])
                 elif isinstance(out.get("content"), str):
-                    texts.append(out["content"])
+                    found.append(out["content"])
                 elif isinstance(out.get("content"), dict):
                     parts = out["content"].get("parts", [])
                     for p in parts:
                         if isinstance(p, dict) and isinstance(p.get("text"), str):
-                            texts.append(p["text"])
+                            found.append(p["text"])
+        return found
+
+    # v1beta/interactions response format: top-level 'outputs'
+    outputs = data.get("outputs")
+    if isinstance(outputs, list):
+        texts = _collect_from_outputs(outputs)
         if texts:
             return "\n".join(texts).strip()
+
+    # v1beta/interactions response format: 'steps' list
+    steps = data.get("steps")
+    if isinstance(steps, list):
+        texts = []
+        for step in steps:
+            if isinstance(step, dict):
+                if isinstance(step.get("outputs"), list):
+                    texts.extend(_collect_from_outputs(step["outputs"]))
+                elif isinstance(step.get("text"), str):
+                    texts.append(step["text"])
+                elif isinstance(step.get("content"), str):
+                    texts.append(step["content"])
+        if texts:
+            return texts[-1].strip() if len(texts) > 1 else texts[0].strip()
 
     # Fallback if text is at top-level
     if isinstance(data.get("text"), str):
