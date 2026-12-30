@@ -32,7 +32,6 @@ jobs:
           ref: main
           path: .cairo-source
           sparse-checkout: ofl/cairo
-          sparse-checkout-cone-mode: true
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -46,7 +45,6 @@ jobs:
           sudo apt-get install -y ffmpeg fontconfig
           mkdir -p "$HOME/.local/share/fonts" public/fonts
           FONT=$(find .cairo-source/ofl/cairo -maxdepth 1 -type f -name 'Cairo*.ttf' -print -quit)
-          test -n "$FONT"
           test -s "$FONT"
           fc-scan --format '%{family}' "$FONT" | grep Cairo
           cp "$FONT" "$HOME/.local/share/fonts/Cairo.ttf"
@@ -56,7 +54,7 @@ jobs:
           npm install
       - name: Validate source
         run: |
-          python -m py_compile fetch_and_prepare.py
+          python -m py_compile fetch_and_prepare.py send_video.py
           npx tsc --noEmit
       - name: Prepare assets
         id: prep
@@ -74,36 +72,14 @@ jobs:
       - name: Extract Telegram thumbnail
         if: steps.prep.outputs.has_news == 'true'
         run: |
-          ffmpeg -hide_banner -loglevel error -y -ss 1.2 -i out/video.mp4 -frames:v 1 -vf scale=320:-1 -q:v 5 out/thumb.jpg
+          ffmpeg -hide_banner -loglevel error -y -ss 1.2 -i out/video.mp4 -frames:v 1 -vf scale=-2:320 -q:v 5 out/thumb.jpg
           test $(stat -c%s out/thumb.jpg) -lt 200000
       - name: Send video to Telegram
         if: steps.prep.outputs.has_news == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          python - <<'PY'
-          import os, subprocess, sys
-          from pathlib import Path
-          import requests
-          token = os.getenv('TELEGRAM_BOT_TOKEN', '')
-          chat = os.getenv('TELEGRAM_CHAT_ID', '')
-          if not token or not chat:
-              sys.exit('Telegram credentials missing')
-          duration = int(float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', 'out/video.mp4'], text=True).strip()) + 0.999)
-          with open('out/video.mp4', 'rb') as video, open('out/thumb.jpg', 'rb') as thumb:
-              try:
-                  r = requests.post(f'https://<scrubbed-url-domain>/bot%7Btoken%7D/sendVideo', data={'chat_id':chat, 'caption':Path('out/caption.txt').read_text(encoding='utf8'), 'width':1080, 'height':1920, 'duration':duration, 'supports_streaming':'true'}, files={'video':('video.mp4',video,'video/mp4'), 'thumbnail':('thumb.jpg',thumb,'image/jpeg')}, timeout=120)
-              except requests.RequestException:
-                  sys.exit('Telegram transport failed')
-          try:
-              ok = r.ok and r.json().get('ok') is True
-          except ValueError:
-              ok = False
-          if not ok:
-              sys.exit(f'Telegram delivery failed: HTTP {r.status_code}')
-          print('Telegram delivered')
-          PY
+        run: python send_video.py
       - name: Update seen.json
         if: steps.prep.outputs.has_news == 'true' && inputs.test_mode != true
         run: |
