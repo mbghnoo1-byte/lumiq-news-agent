@@ -25,6 +25,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Get Cairo from official Google Fonts repository
+        uses: actions/checkout@v4
+        with:
+          repository: google/fonts
+          ref: main
+          path: .cairo-source
+          sparse-checkout: ofl/cairo
+          sparse-checkout-cone-mode: true
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -35,16 +44,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fontconfig
+          mkdir -p "$HOME/.local/share/fonts" public/fonts
+          FONT=$(find .cairo-source/ofl/cairo -maxdepth 1 -type f -name 'Cairo*.ttf' -print -quit)
+          test -n "$FONT"
+          test -s "$FONT"
+          fc-scan --format '%{family}' "$FONT" | grep Cairo
+          cp "$FONT" "$HOME/.local/share/fonts/Cairo.ttf"
+          cp "$FONT" public/fonts/Cairo-Regular.ttf
+          fc-cache -fv
           pip install --no-cache-dir requests edge-tts numpy
           npm install
-          mkdir -p "$HOME/.local/share/fonts" public/fonts
-          curl -fsSL --retry 3 --connect-timeout 15 --max-time 60 \
-            -o "$HOME/.local/share/fonts/Cairo.ttf" \
-            'https://<scrubbed-url-domain>/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf'
-          test -s "$HOME/.local/share/fonts/Cairo.ttf"
-          fc-scan --format '%{family}' "$HOME/.local/share/fonts/Cairo.ttf" | grep Cairo
-          cp "$HOME/.local/share/fonts/Cairo.ttf" public/fonts/Cairo-Regular.ttf
-          fc-cache -fv
       - name: Validate source
         run: |
           python -m py_compile fetch_and_prepare.py
