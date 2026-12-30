@@ -36,6 +36,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -50,13 +51,14 @@ jobs:
           cp "$FONT" "$HOME/.local/share/fonts/Cairo.ttf"
           cp "$FONT" public/fonts/Cairo-Regular.ttf
           fc-cache -fv
-          pip install --no-cache-dir requests edge-tts numpy
+          pip install -r requirements.txt
           npm install
       - name: Validate source
         run: |
-          python -m py_compile fetch_and_prepare.py send_video.py
+          python -m py_compile fetch_and_prepare.py send_video.py news_ingestion.py run_v4.py
+          python -m unittest discover -s tests -v
           npx tsc --noEmit
-      - name: Prepare assets
+      - name: Ingest and prepare editorial assets
         id: prep
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -65,7 +67,7 @@ jobs:
           TEST_MODE: ${{ inputs.test_mode && 'true' || 'false' }}
           TTS_PROVIDER: ${{ inputs.tts_provider || 'auto' }}
           EDGE_VOICE: ${{ inputs.edge_voice || 'ar-SA-HamedNeural' }}
-        run: python fetch_and_prepare.py
+        run: python run_v4.py
       - name: Render video
         if: steps.prep.outputs.has_news == 'true'
         run: npm run render
