@@ -34,13 +34,15 @@ jobs:
       - name: Install dependencies and Arabic font
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-cairo
+          sudo apt-get install -y ffmpeg fontconfig
           pip install --no-cache-dir requests edge-tts numpy
           npm install
-          mkdir -p public/fonts
-          FONT=$(fc-match -f '%{file}' Cairo | head -n 1)
-          test -s "$FONT"
-          cp "$FONT" public/fonts/Cairo-Regular.ttf
+          mkdir -p "$HOME/.local/share/fonts" public/fonts
+          curl -fsSL --retry 3 --connect-timeout 15 --max-time 60 -o "$HOME/.local/share/fonts/Cairo.ttf" 'https://<scrubbed-url-domain>/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf'
+          test -s "$HOME/.local/share/fonts/Cairo.ttf"
+          fc-scan --format '%{family}\n' "$HOME/.local/share/fonts/Cairo.ttf" | grep -q Cairo
+          cp "$HOME/.local/share/fonts/Cairo.ttf" public/fonts/Cairo-Regular.ttf
+          fc-cache -fv
       - name: Validate source
         run: |
           python -m py_compile fetch_and_prepare.py
@@ -79,7 +81,10 @@ jobs:
               sys.exit('Telegram credentials missing')
           duration = int(float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', 'out/video.mp4'], text=True).strip()) + 0.999)
           with open('out/video.mp4', 'rb') as video, open('out/thumb.jpg', 'rb') as thumb:
-              r = requests.post(f'https://<scrubbed-url-domain>/bot%7Btoken%7D/sendVideo', data={'chat_id':chat, 'caption':Path('out/caption.txt').read_text(encoding='utf8'), 'width':1080, 'height':1920, 'duration':duration, 'supports_streaming':'true'}, files={'video':('video.mp4',video,'video/mp4'), 'thumbnail':('thumb.jpg',thumb,'image/jpeg')}, timeout=120)
+              try:
+                  r = requests.post(f'https://<scrubbed-url-domain>/bot%7Btoken%7D/sendVideo', data={'chat_id':chat, 'caption':Path('out/caption.txt').read_text(encoding='utf8'), 'width':1080, 'height':1920, 'duration':duration, 'supports_streaming':'true'}, files={'video':('video.mp4',video,'video/mp4'), 'thumbnail':('thumb.jpg',thumb,'image/jpeg')}, timeout=120)
+              except requests.RequestException:
+                  sys.exit('Telegram transport failed')
           try:
               ok = r.ok and r.json().get('ok') is True
           except ValueError:
