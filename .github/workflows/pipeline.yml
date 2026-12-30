@@ -38,9 +38,11 @@ jobs:
           pip install --no-cache-dir requests edge-tts numpy
           npm install
           mkdir -p "$HOME/.local/share/fonts" public/fonts
-          curl -fsSL --retry 3 --connect-timeout 15 --max-time 60 -o "$HOME/.local/share/fonts/Cairo.ttf" 'https://<scrubbed-url-domain>/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf'
+          curl -fsSL --retry 3 --connect-timeout 15 --max-time 60 \
+            -o "$HOME/.local/share/fonts/Cairo.ttf" \
+            'https://<scrubbed-url-domain>/google/fonts/main/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf'
           test -s "$HOME/.local/share/fonts/Cairo.ttf"
-          fc-scan --format '%{family}\n' "$HOME/.local/share/fonts/Cairo.ttf" | grep -q Cairo
+          fc-scan --format '%{family}' "$HOME/.local/share/fonts/Cairo.ttf" | grep Cairo
           cp "$HOME/.local/share/fonts/Cairo.ttf" public/fonts/Cairo-Regular.ttf
           fc-cache -fv
       - name: Validate source
